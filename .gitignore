@@ -1,0 +1,15 @@
+# byte-compiled / caches
+__pycache__/
+*.py[cod]
+
+# environments
+.venv/
+venv/
+
+# packaging
+build/
+dist/
+*.egg-info/
+
+# local ciphertext scratch
+*.enc

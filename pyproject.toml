@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "matrixcipher"
+version = "1.0.0"
+description = "A layered, matrix-based cipher with built-in tamper detection (educational)"
+readme = "README.md"
+authors = [{ name = "Madhav Gupta" }]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+keywords = ["cipher", "cryptography", "education", "matrix"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Education",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security :: Cryptography",
+]
+
+[project.urls]
+Repository = "https://github.com/madhav-gupta-ai/matrix-cipher"
+
+[project.scripts]
+matrix-cipher = "matrixcipher.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

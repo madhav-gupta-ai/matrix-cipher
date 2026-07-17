@@ -1,0 +1,14 @@
+This is a sample plaintext for matrix-cipher.
+
+Encrypt it with the keyed mode:
+
+    matrix-cipher encrypt examples/sample.txt sample.enc --key "my secret"
+
+or with the keyless original mode:
+
+    matrix-cipher encrypt examples/sample.txt sample.enc --mode original
+
+then check its integrity and decrypt it back:
+
+    matrix-cipher verify sample.enc
+    matrix-cipher decrypt sample.enc decrypted.txt --key "my secret"
