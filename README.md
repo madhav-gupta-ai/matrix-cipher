@@ -1,36 +1,27 @@
 # matrix-cipher
 
-A layered, matrix-based cipher with built-in tamper detection, written in pure
-Python with **zero dependencies**. Ships as an installable library
-(`matrixcipher`) with a command-line tool (`matrix-cipher`).
+matrix-cipher encrypts text and files with a four-layer, matrix-based cipher.
+Every ciphertext carries a checksum, so a corrupted or tampered file is
+rejected instead of decrypting to garbage, and anyone can check integrity
+without the key. It is written in pure Python with no dependencies and
+installs as a library (`matrixcipher`) with a command-line tool
+(`matrix-cipher`).
 
-Course project for **CSIT303 Fundamentals of Computer Security (2022)** at
-FLAME University, Pune, India.
-
-> ⚠️ **Security disclaimer.** This is an educational cipher, designed and
-> implemented from scratch to explore how layered transformations, key
-> derivation, and integrity checking fit together. It has **not** been
-> cryptanalyzed, it is **not** cryptographically secure, and it must never be
-> used to protect real data. For real work, use a vetted library such as
-> `cryptography` (AES-GCM) — never a homemade cipher.
+Course project for **CSIT303 Fundamentals of Computer Security (2022)** at **FLAME University, Pune**.
 
 ## How it works
 
 Plaintext is packed into a square matrix and pushed through four layers:
 
-1. **Shuffle** — rows and columns are permuted
-2. **Delta** — each element is delta-encoded against the previous one
-   ("spin the wheel")
-3. **Substitution** — element values are rewritten (binary digit substitution,
-   or a key-derived stream, depending on mode)
-4. **Checksum** — a position function `f(v, i, j) = (i+1)·v + (j+1)` is applied
-   and an alternating-sign checksum triple `(k, m, median)` is appended,
-   giving every ciphertext a verifiable integrity property:
-   `k = m·median − S`, where `S` is recomputable from the matrix alone
-
-The checksum means any ciphertext can be **verified without decrypting it**
-(and without the key): corrupted or tampered ciphertexts are rejected instead
-of silently decrypting to garbage.
+1. **Shuffle.** Rows and columns are permuted.
+2. **Delta.** Each element is rewritten as its distance from the previous one
+   ("spin the wheel").
+3. **Substitution.** Element values are rewritten: binary digit substitution
+   in original mode, a key-derived stream in keyed mode.
+4. **Checksum.** A position function `f(v, i, j) = (i+1)·v + (j+1)` is applied
+   and an alternating-sign triple `(k, m, median)` is appended, so every
+   ciphertext satisfies `k = m·median − S`, where `S` is recomputable from
+   the matrix alone.
 
 Two modes share this pipeline:
 
@@ -41,9 +32,12 @@ Two modes share this pipeline:
 | Wrong key | detected, clean error | — |
 | Point | actual key-based encryption | pure obfuscation: shows why embedding the key material in the ciphertext is not encryption |
 
-## Install
+[DESIGN.md](DESIGN.md) walks through every layer on a worked example,
+specifies the ciphertext formats, and lists the cipher's limitations.
 
-Requires Python 3.10+. No dependencies.
+## Setup
+
+Requires Python 3.10+. There are no dependencies beyond the standard library.
 
 ```
 git clone https://github.com/madhav-gupta-ai/matrix-cipher
@@ -51,7 +45,26 @@ cd matrix-cipher
 pip install .
 ```
 
-## Library usage
+## Usage
+
+```
+matrix-cipher encrypt examples/sample.txt sample.enc --key "my secret"
+matrix-cipher verify  sample.enc                                # no key needed
+matrix-cipher decrypt sample.enc decrypted.txt --key "my secret"
+
+matrix-cipher encrypt examples/sample.txt keyless.enc --mode original
+matrix-cipher decrypt keyless.enc decrypted.txt                 # mode auto-detected
+```
+
+`python -m matrixcipher ...` works identically. Exit codes: `0` success,
+`1` failure (wrong key, tampering, missing file), `2` usage error.
+
+| Option | Meaning |
+| --- | --- |
+| `-m, --mode` | `encrypt` only: `keyed` (default: any file, needs a key) or `original` (keyless, text with character codes 0–254) |
+| `-k, --key` | the key; required to encrypt in keyed mode and to decrypt keyed ciphertexts |
+
+The package also works as a library:
 
 ```python
 import matrixcipher
@@ -72,59 +85,46 @@ data = matrixcipher.decrypt_bytes(ct, "hunter2")
 ```
 
 Errors are typed: `InputError`, `FormatError` (not a matrix-cipher file),
-`IntegrityError` (corrupted/tampered), `WrongKeyError` — all subclasses of
+`IntegrityError` (corrupted or tampered), `WrongKeyError`, all subclasses of
 `MatrixCipherError`.
 
-## Command line
+## Results
 
 ```
-matrix-cipher encrypt examples/sample.txt sample.enc --key "my secret"
-matrix-cipher verify  sample.enc
-matrix-cipher decrypt sample.enc decrypted.txt --key "my secret"
-
-matrix-cipher encrypt notes.txt notes.enc --mode original   # keyless
-matrix-cipher decrypt notes.enc notes.out.txt               # mode auto-detected
-```
-
-`python -m matrixcipher ...` works identically. Exit codes: `0` success,
-`1` failure (wrong key, tampered, missing file), `2` usage error.
-
-## Tests and evaluation
-
-```
-python -m unittest discover -s tests     # 23 tests: round-trips, tampering,
-                                         # wrong keys, malformed input, CLI
+python -m unittest discover -s tests     # 23 tests
 python scripts/evaluate.py               # 16 input categories, capped at 100 KB
 python scripts/evaluate.py --full        # keyed mode at full sizes (up to 1.1 MB)
 ```
 
-The evaluation harness round-trips 16 input categories — empty input, pure
-whitespace, punctuation, digit blocks, hex, essay-like text, and random binary
-— and additionally checks that a one-element tamper in every ciphertext is
-detected. Current result: **16/16 pass** in both modes.
+The test suite covers round-trips, tamper detection, wrong keys, malformed
+input, and the CLI. The evaluation harness regenerates 16 input categories
+(empty input, pure whitespace, punctuation, digit blocks, hex, essay-like
+text, random binary), round-trips each one in both modes, and confirms the
+cipher catches a one-element tamper in every ciphertext. All 23 tests and all
+16 categories pass.
 
-Measured on one mid-range Windows machine (Python 3.14): keyed mode encrypts
-and decrypts 1 MB in ~1–2 s each way. Original mode computes a matrix rank in
-layer 3, which is O(n³) in the matrix side, so it is practical up to roughly
-100 KB (~0.4–6 s to encrypt depending on content); the evaluation harness caps
-it there.
+On one mid-range Windows machine (Python 3.14), keyed mode encrypts and
+decrypts 1 MB in 1–2 s each way. Original mode computes a matrix rank in
+layer 3, which is O(n³) in the matrix side, so it stays practical up to about
+100 KB (0.4–6 s to encrypt, depending on content); the harness caps it there.
 
 ## Repository layout
 
 ```
-src/matrixcipher/      the library
-  original.py            keyless mode (self-contained ciphertext)
-  keyed.py               password-based mode
-  matrixops.py           shared matrix helpers (incl. pure-Python rank)
-  __main__.py            CLI
-tests/                 unit tests (stdlib unittest)
-scripts/evaluate.py    evaluation harness
-examples/sample.txt    try-it-out file
-DESIGN.md              layer-by-layer walkthrough with a worked example
+src/matrixcipher/    the library: both cipher modes, matrix helpers, CLI
+tests/               unit tests (stdlib unittest)
+scripts/             evaluation harness
+examples/            sample plaintext to try the CLI on
+DESIGN.md            layer-by-layer walkthrough with a worked example
 ```
 
-See [DESIGN.md](DESIGN.md) for the full algorithm walkthrough, ciphertext
-format specification, and key limitations.
+## Disclaimer on responsible use
+
+matrix-cipher is a from-scratch cipher built to study how layered
+transformations, key derivation, and integrity checking fit together. It has
+not been cryptanalyzed and is not cryptographically secure. Do not use it to
+protect real data; for that, use a vetted library such as
+[cryptography](https://pypi.org/project/cryptography/) (AES-GCM).
 
 ## License
 

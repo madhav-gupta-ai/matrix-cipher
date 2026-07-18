@@ -1,12 +1,12 @@
 # matrix-cipher — design
 
 This document walks through both cipher modes layer by layer, specifies the
-ciphertext formats, and discusses the design's limitations honestly.
+ciphertext formats, and lists the cipher's limitations.
 
 ## The pipeline
 
 Both modes share the same shape: pack the plaintext into a square matrix, then
-apply four layers — shuffle, delta, substitution, checksum. They differ in
+apply four layers (shuffle, delta, substitution, checksum). They differ in
 where the secret material lives: **original mode** hides it inside the matrix
 itself, **keyed mode** derives it from a password so nothing secret is stored.
 
@@ -117,20 +117,20 @@ gives `k = m·median − S`, and `(k, m, median)` is appended as the final row:
 1651709      52 6350224        0       0     <- k, m, median
 ```
 
-Any reader can recompute `S` and check `k = m·median − S` — a checksum that
+Any reader can recompute `S` and check `k = m·median − S`. The checksum
 identifies the file as a matrix-cipher ciphertext and detects modification,
 without decrypting and without any key.
 
 Decryption runs the layers in reverse: verify the checksum, invert `f`
-(every division must come out exact — another integrity signal), recover rank
+(an inexact division is itself an integrity failure), recover rank
 and trace from the storage row, undo the arithmetic and row swaps, undo the
 digit substitution, walk the delta wheel forward, and unshuffle using the
 hidden permutations.
 
-**The point of this mode:** everything needed to decrypt travels inside the
-ciphertext. It demonstrates transposition, substitution, and integrity
-mechanics — and equally demonstrates that hiding key material in the message
-is obfuscation, not encryption. That observation motivates keyed mode.
+Everything needed to decrypt travels inside the ciphertext, so anyone who
+knows the algorithm can reverse it. The mode demonstrates the transposition,
+substitution, and integrity mechanics, and shows why embedding the key
+material in the ciphertext is not encryption. Keyed mode fixes that.
 
 ## Keyed mode
 
@@ -146,7 +146,8 @@ ciphertext and into a password:
   bytes* instead of zeros; the true length `n` travels in the header.
 - **Layer 0.** Row and column permutations come from the key. Nothing is
   embedded in the matrix.
-- **Layer 1.** Delta encoding mod 256 — the full byte range, no exclusions.
+- **Layer 1.** Delta encoding mod 256, over the full byte range with no
+  excluded row or column.
 - **Layer 2.** A key-derived keystream byte is added to every element mod 256.
 - **Layers 3/4.** The same position function + `(k, m, median)` checksum row
   as original mode.
@@ -157,7 +158,7 @@ ciphertext and into a password:
 
 Both formats are plain text: lines of space-separated integers.
 
-**Original mode** has no header — identification *is* the checksum property.
+**Original mode** has no header: identification *is* the checksum property.
 The matrix is (x+3)×(x+1): the shuffled/transformed square plus the storage
 row plus the checksum row.
 
@@ -174,15 +175,16 @@ followed by the (x+1)×x matrix (the transformed square plus the checksum row).
 - **The checksum is not a MAC.** `S` is linear in the matrix elements, so an
   active attacker who understands the format can craft compensating changes
   that keep `k = m·median − S` while altering content. It reliably detects
-  accidental corruption and naive tampering — not a determined attacker.
+  accidental corruption and naive tampering, not a determined attacker.
 - **The key check enables offline guessing.** Since the salt and check value
   are public, passwords can be brute-forced offline against the header. A real
-  design would use a slow KDF (scrypt/argon2) — out of scope here.
+  design would use a slow KDF such as scrypt or argon2; that is out of scope
+  here.
 - **No formal diffusion/confusion claims.** The layers were designed by
   reasoning, not cryptanalysis. Python's `random.Random` (Mersenne Twister) is
   not a cryptographic generator, even seeded from SHA-256.
-- **Original mode is keyless by design** — anyone with the algorithm can
-  decrypt it. It exists to demonstrate the pipeline and its own weakness.
+- **Original mode is keyless by design.** Anyone with the algorithm can
+  decrypt it; it exists to demonstrate the pipeline and its own weakness.
 - **Performance.** Layer 3's matrix rank is O(n³) in the matrix side, which
   limits original mode to ~100 KB inputs in practice. Keyed mode has no rank
   computation and handles megabyte inputs in seconds.
